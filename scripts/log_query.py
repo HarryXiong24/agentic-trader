@@ -332,7 +332,8 @@ def day_states(log, today, mode, updates, max_filled=1):
             # v2 sizing inputs: keep the latest non-null value seen today, so a later
             # retry line without them doesn't erase them
             carry = s.setdefault("v2", {})
-            for k in ("mode", "stop_distance_pct", "sector", "initial_stop", "gap_date"):
+            for k in ("mode", "stop_distance_pct", "sector", "initial_stop", "gap_date",
+                      "route", "position_action"):
                 if l.get(k) is not None:
                     carry[k] = l[k]
             if l.get("news_check") == "invalidated" or "news since the thesis invalidated" in reason:
@@ -414,6 +415,8 @@ def cmd_retry(args, log):
             "sector": s.get("v2", {}).get("sector"),
             "initial_stop": s.get("v2", {}).get("initial_stop"),
             "gap_date": s.get("v2", {}).get("gap_date"),
+            "route": s.get("v2", {}).get("route"),
+            "position_action": s.get("v2", {}).get("position_action"),
             "last_reason": s["last"],
             "thesis_price": tech.get("price", thesis.get("current_price")),
             "thesis_date": thesis.get("date"), "thesis_timestamp": thesis.get("timestamp"),

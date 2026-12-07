@@ -339,9 +339,10 @@ Log `stop_distance_pct`, `sector`, and for `earnings` also
 candidate (the hourly and closing checks reuse them for retries).
 
 **Held candidates (top-ups).** With `entry_engines.top_ups` set to
-`"pullback_second_tranche_only"`, the only top-up is a pullback second
-tranche; reject every other held candidate with `"position_action":
-"top_up", "reason": "v2: no top-ups outside a pullback second tranche"`.
+`"pullback_second_tranche_only"`, the only top-ups are a pullback second
+tranche and an add to a manual position (below); reject every other
+held candidate with `"position_action": "top_up", "reason": "v2: no
+top-ups outside a pullback second tranche"`.
 A position with ledger `mode: pullback`
 and `tranches: 1` gets its second tranche only if technicals
 `above_sma20` is true, the fresh price is above its average cost, and it
@@ -367,7 +368,8 @@ current holding period (the account owner bought it), and its
   has none, use its latest thesis conviction, else `medium`;
 - **may be added to on market conditions:** a `long` thesis for it is
   a top-up candidate when it has a buy route right now, checked exactly
-  as for a **new** candidate below: a stabilizing pullback (whitelisted
+  as for a **new** candidate in "Mode and effective conviction" above: a
+  stabilizing pullback (whitelisted
   names only, with the first-tranche `size_multiplier`), a valid
   earnings setup, or a valid dip setup, in that order (never the
   defensive route; SPY and QQQ are never manual adds). It then goes to
