@@ -217,6 +217,14 @@ session's data; spec `RESEARCH_TASK.md`). Places no orders.
    thesis. Held positions are always researched. For an earnings gap the
    thesis records whether EPS beat and whether the company raised its
    guidance.
+   **Buy-route pre-check.** Before any news search, a candidate that
+   isn't held must also have a way for the next Trade run to buy it: a
+   valid dip or earnings setup, a stabilizing pullback in a whitelisted
+   name, or a defensive name while risk-off with room in the defensive
+   slot. SPY and QQQ (core sleeve only) and everything else are logged
+   `no_route` with no search, so research is spent only on names the
+   Trade run can act on. Slots, the sector cap, cash, and prices are
+   still left to the Trade run, since they can change overnight.
 3. **Thesis.** The model runs a news search and writes a line to
    `pending_proposals.jsonl`: `direction` (`long` / `avoid` /
    `exit_existing`), `conviction` (`high` / `medium` / `low`, against a

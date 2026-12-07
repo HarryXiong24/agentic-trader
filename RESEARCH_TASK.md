@@ -193,6 +193,59 @@ and the thesis line.
 without re-pulling data.
 
 If none apply, no search/thesis this run — log as `screened`-only.
+
+**Buy-route pre-check (strategy v2, non-held candidates only).** The
+Trade run opens a new position only through one of a few routes
+(`TRADE_TASK.md` Step 4), and each route is decided by completed daily
+bars and `risk_rules.json` settings that don't change overnight. So
+check it here, before spending a news search: a candidate the next
+morning's Trade run cannot buy gets no search and no thesis. For each
+non-held candidate that passed the signal gate, check in the Trade
+run's order:
+1. **Core symbol:** SPY and QQQ are traded only by the core sleeve:
+   no route.
+2. **Pullback:** the symbol is in `pullback_mode.whitelist`, and its
+   trend filter failed or its `pct_below_52wk_high` is at least
+   `pullback_mode.min_pct_below_52wk_high`. Run Step 3's technicals now:
+   route `pullback` if `stabilizing` is true; otherwise no route
+   (`"pullback not stabilizing yet: <the false stabilization flags, or
+   falling knife>"`). A whitelisted symbol that isn't in a pullback goes
+   on to the checks below.
+3. **Defensive:** the symbol is in `defensive.symbols`. Route
+   `defensive` only when SPY's technicals (completed bars) show
+   `above_sma50: false` (risk-off) and fewer than
+   `defensive.max_positions` defensive positions are held; otherwise no
+   route (`"not risk-off"` or `"defensive cap reached"`). A defensive
+   symbol has no other route. (If the held defensive position is sold
+   the next morning, the following Research run picks the candidate up;
+   a one-day delay is the accepted cost.)
+4. **Earnings** (only if `entry_engines.earnings.enabled`): the company
+   reported within the last
+   `entry_engines.earnings.entry_window_trading_days` sessions. Run the
+   Step 3 earnings `setups.py` command with `--eps-beat true
+   --guidance-raised true` as a mechanical pre-check (gap, volume, the
+   gap holding, the window, and the stop). If `valid`, the route is
+   `earnings`, still to be confirmed by the search (Step 3).
+5. **Dip** (only if `entry_engines.dip.enabled`): the Step 2 dip check
+   returned `valid: true`: route `dip`.
+6. Otherwise: no route.
+
+A candidate with no route is logged `"stage": "screened",
+"passed_filters": true, "signal_check": <as usual>, "buy_route": null,
+"reason": "no buy route for the next Trade run: <the failing checks>"`,
+gets no search or thesis, and goes in the `no_route` summary bucket. It
+is screened fresh every run, so it is researched as soon as a route
+opens. A candidate with a route carries `"buy_route": "<pullback|
+defensive|earnings|dip>"` on its `screened` and thesis lines.
+
+Not checked here, because they can change before the Trade run buys:
+open slots, the sector cap, cash, and the price gates (a same-morning
+sell can free a slot or a sector place, and prices move overnight).
+The Trade run still runs every check in Step 4 as the final word.
+Held positions skip the pre-check entirely: they always get a thesis
+(below), and the Trade run handles them exactly as before (the top-up
+check and the conviction-trim history both depend on it).
+
 Qualifying candidates' searches stay within
 `cadence.news_search_budget_per_cycle` (per run, not per stock; held
 positions draw from their own separate budget above, not this one).
@@ -366,9 +419,13 @@ pullback whitelist or the defensive slot), so record what it needs:
   so is an analyst's estimate change. Then run
   `python3 scripts/setups.py entry --engine earnings --bars <file> --today <tomorrow's date> --gap-date <gap_date> --eps-beat <..> --guidance-raised <..> --min-gap-pct <entry_engines.earnings.min_gap_pct> --min-rel-volume <entry_engines.earnings.min_rel_volume> --entry-window-trading-days <entry_engines.earnings.entry_window_trading_days> --stop-buffer-pct <entry_engines.earnings.stop_buffer_below_gap_low_pct>`
   and attach its JSON as `earnings_setup.check`.
-A candidate with neither setup valid can still be proposed (the thesis
-is recorded and it may set up later), but the Trade run will not buy it
-until a setup is valid that morning.
+Every non-held `long` candidate here already passed Step 2's buy-route
+pre-check. If the search changes its route (for example, EPS did not
+beat, so the earnings route fails), keep the thesis and set
+`buy_route` to the route that still holds (`dip` if its setup is
+valid), or to `null`; the Trade run rejects a `null` route as before.
+For a held position, `long` means "keep holding": the Trade run treats
+it only as a possible pullback second tranche, never as a new buy.
 
 **ETF rubric.** For an ETF (set `"instrument_type": "etf"`; stocks are
 `"stock"`), there is no company-disclosed catalyst, so in addition to
@@ -491,19 +548,22 @@ reads `pending_proposals.jsonl` separately.
 **After all `screened`/`thesis` lines, append one `"stage": "summary"`
 line per decision bucket** (to `pending_proposals.jsonl`) — a plain
 symbol list per bucket for at-a-glance readability. The Trade run only reads
-`"stage": "thesis"` entries, so these are inert to it. Always all five
+`"stage": "thesis"` entries, so these are inert to it. Always all six
 buckets, in order, even if empty:
 
 ```json
 {"date": "YYYY-MM-DD", "timestamp": "HH:mm:ss", "stage": "summary", "decision": "rejected", "symbols": ["AMC", "ADDYY"]}
 {"date": "YYYY-MM-DD", "timestamp": "HH:mm:ss", "stage": "summary", "decision": "no_signal", "symbols": ["TSLA", "NVDA", "..."]}
+{"date": "YYYY-MM-DD", "timestamp": "HH:mm:ss", "stage": "summary", "decision": "no_route", "symbols": ["KO", "QQQ", "..."]}
 {"date": "YYYY-MM-DD", "timestamp": "HH:mm:ss", "stage": "summary", "decision": "avoid", "symbols": ["SPCX", "LCID", "..."]}
 {"date": "YYYY-MM-DD", "timestamp": "HH:mm:ss", "stage": "summary", "decision": "long", "symbols": ["AAPL (medium)", "AMD (high)", "..."]}
 {"date": "YYYY-MM-DD", "timestamp": "HH:mm:ss", "stage": "summary", "decision": "exit_existing", "symbols": []}
 ```
 
 `rejected` = failed universe filter. `no_signal` = passed filters, no
-Step 2 signal/thesis. `avoid`/`long`/`exit_existing` = matches the
+Step 2 signal/thesis. `no_route` = had a signal but no buy route for
+the next Trade run (Step 2's pre-check), so no thesis.
+`avoid`/`long`/`exit_existing` = matches the
 thesis's `direction`. Plain symbol lists throughout, except `long`
 appends each symbol's own thesis `conviction` as `"<symbol>
 (<conviction>)"` — the one bucket where it drives sizing; the others
@@ -525,7 +585,9 @@ After `pending_proposals.jsonl` is written, append a section to
 if missing; never overwrite earlier sections). Heading:
 `## Research — Screen & Thesis / 研究 — 筛选与论点 (<HH:mm> CT)`. Cover:
 how many candidates were screened, how many failed the filters, how many
-had no signal, and one list item per thesis with symbol, direction,
+had no signal, how many had a signal but no buy route (grouped by
+reason, for example "no dip or earnings setup: 6, defensive cap
+reached: 2"), and one list item per thesis with symbol, direction,
 conviction, the thesis in one or two sentences, and what would
 invalidate it. This is the persistent human-readable record; the JSON
 lines stay the machine source of truth.
