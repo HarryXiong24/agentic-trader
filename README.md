@@ -290,7 +290,12 @@ candidates are bought:
   is at most 1% of the account (`risk_per_trade_pct`); new positions
   under $10 are skipped. Buying stops at `max_concurrent_positions`
   (8 by default) tactical positions, at most 4 in one sector
-  (`max_positions_per_sector`), or at the `min_cash_buffer_pct` floor. While SPY is
+  (`max_positions_per_sector`), or at the `min_cash_buffer_pct` floor.
+  Positions the account owner opened by hand (**manual positions**) never
+  count toward the slot or sector limits. The agent still sells them by
+  the same rules (stop-loss, take-profit, news exits, trims; no engine
+  exit or time stop) and may add to one whenever it has a buy route
+  (a stabilizing pullback, an earnings setup, or a dip setup). While SPY is
   below its 200-day average, new tactical entries and top-ups are halved
   (`regime_sizing`; defensive names excepted).
 - **Earnings on held positions** (`earnings_risk.py`). Held positions
@@ -578,7 +583,7 @@ explaining it. The main settings and their defaults:
 | `position_sizing.min_cash_buffer_pct` | 5% | cash always left uninvested |
 | `position_sizing.min_new_position_usd` | $10 | smaller new positions are skipped |
 | `position_sizing.risk_per_trade_pct` | 1% | a new position is made smaller if its loss at the initial stop would exceed this share of the account |
-| `position_sizing.max_positions_per_sector` | `4` | tactical positions in one sector (the core sleeve doesn't count) |
+| `position_sizing.max_positions_per_sector` | `4` | tactical positions in one sector (the core sleeve and manual positions don't count) |
 | `entry_engines.dip` | 3 down days or RSI(2) ≤ 10, above the 200-day | buy the dip; exit on a close above the 5-day average or after 10 trading days |
 | `entry_engines.earnings` | EPS beat, raised guidance, 3%+ gap on 1.5× volume | post-earnings drift; stop under the gap day's low, exit after 20 trading days |
 | `stop_loss.tiers` / `hard_floor_pct` | 3.0 / 2.5 / 2.0 × ATR, 20% | conviction-tiered stops and the maximum loss on any position |

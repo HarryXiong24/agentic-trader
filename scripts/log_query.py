@@ -227,7 +227,8 @@ def cmd_positions(args, log):
                "today_atr14": None, "today_support_level": None, "last_check_price": None,
                "fired_take_profit_tiers": [], "sells_today": [], "buys_today": [],
                "news_exit_today": None, "initial_stop": None, "gap_date": None,
-               "highest_close": None, "last_completed_close": None, "entry_date": None}
+               "highest_close": None, "last_completed_close": None, "entry_date": None,
+               "manual": False}
         if start < len(log):
             rec["holding_period_start"] = {"date": log[start].get("date"),
                                            "timestamp": log[start].get("timestamp")}
@@ -287,6 +288,15 @@ def cmd_positions(args, log):
         # (--opened) wins; otherwise the opening buy's date. Never the holding-period
         # boundary, which can be weeks earlier.
         rec["entry_date"] = opened.get(sym) or (rec["opening_buy"] or {}).get("date")
+        # A manual position: no agent buy opened this holding period (no filled or
+        # pending agent buy at all, or the first one was logged as an add to shares
+        # already held). It never uses an agent slot or sector place and has no
+        # entry engine, so its entry_mode is reported as "manual".
+        if opening is None or opening[0].get("position_action") == "top_up":
+            rec["manual"] = True
+            rec["entry_mode"] = "manual"
+            rec["initial_stop"] = None
+            rec["gap_date"] = None
         rec["fired_take_profit_tiers"] = fired_tiers(log, sym, start, updates, bidx)
         out[sym] = rec
     print(json.dumps({"mode": args.mode, "today": args.today, "positions": out}))

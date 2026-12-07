@@ -120,7 +120,11 @@ declined (and resubmit it) or a buy was declined (and retry it).
   morning run), `initial_stop` (earnings positions),
   `entry_date` (the date the position was opened),
   `fired_take_profit_tiers`, today's sells and buys with their status,
-  and `news_exit_today`. A core-sleeve position is one whose
+  `news_exit_today`, and `manual`. A manual position (`"manual": true`,
+  `entry_mode` `"manual"`: the account owner opened it, not the agent)
+  is checked and sold like any other position, has no engine exit or
+  time stop, and never counts toward the slot or sector limits
+  (`TRADE_TASK.md` Step 4, "Manual positions"). A core-sleeve position is one whose
   `entry_mode` (or paper ledger `mode`) is `core`, or any SPY or QQQ
   position.
 
@@ -422,6 +426,10 @@ For each remaining candidate, run every buy gate again, at this moment:
    opened no more than
    `pullback_mode.second_tranche.max_trading_days_after_entry` trading
    days ago; it gets no pullback size multiplier.
+   **Manual-position add.** A `held` candidate on a manual position
+   keeps the `route` the morning run logged for it (pullback, earnings,
+   or dip); re-check that route now as the Trade run does, and drop it
+   if the route no longer holds.
 3. **Entry gate.** Fresh `get_equity_quotes` ask; daily closes for the
    last `entry_extension.lookback_trading_days` trading days
    (`get_equity_historicals`, interval=day, ~30 calendar days, drop
@@ -469,7 +477,7 @@ For each remaining candidate, run every buy gate again, at this moment:
    position's `entry_mode`, or its conviction is guarded; ignore values
    above 1). Omit it when the product is 1.
 6. **Rank and size**, exactly as the morning run does:
-   `python3 scripts/rank_candidates.py | python3 scripts/position_sizing.py --total-value <total_value> --cash-start <cash minus pending buy approvals (log_query.py pending)> --concurrent-positions-start <open tactical positions, plus new-symbol buys still pending approval or fill (log_query.py pending); core never counts> [--entries-halted] --max-position-pct <position_sizing.max_position_pct_of_account> --max-concurrent-positions <position_sizing.max_concurrent_positions> --min-cash-buffer-pct <position_sizing.min_cash_buffer_pct> --min-top-up-usd <position_sizing.min_top_up_usd> --min-top-up-pct-of-target <position_sizing.min_top_up_pct_of_target> --conviction-pct "<position_sizing.conviction_pct>" --min-new-position-usd <position_sizing.min_new_position_usd> --risk-per-trade-pct <position_sizing.risk_per_trade_pct> --max-positions-per-sector <position_sizing.max_positions_per_sector> --sector-counts '<JSON: open tactical positions per merged sector (concentration_report.sector_groups; get_equity_fundamentals sector), plus new-symbol buys still pending; core never counts>' [--size-multiplier <soft breach>]`
+   `python3 scripts/rank_candidates.py | python3 scripts/position_sizing.py --total-value <total_value> --cash-start <cash minus pending buy approvals (log_query.py pending)> --concurrent-positions-start <open tactical positions, plus new-symbol buys still pending approval or fill (log_query.py pending); core and manual positions never count> [--entries-halted] --max-position-pct <position_sizing.max_position_pct_of_account> --max-concurrent-positions <position_sizing.max_concurrent_positions> --min-cash-buffer-pct <position_sizing.min_cash_buffer_pct> --min-top-up-usd <position_sizing.min_top_up_usd> --min-top-up-pct-of-target <position_sizing.min_top_up_pct_of_target> --conviction-pct "<position_sizing.conviction_pct>" --min-new-position-usd <position_sizing.min_new_position_usd> --risk-per-trade-pct <position_sizing.risk_per_trade_pct> --max-positions-per-sector <position_sizing.max_positions_per_sector> --sector-counts '<JSON: open tactical positions per merged sector (concentration_report.sector_groups; get_equity_fundamentals sector), plus new-symbol buys still pending; core and manual positions never count>' [--size-multiplier <soft breach>]`
    with each candidate as `{"symbol", "conviction", "group",
    "size_multiplier", "risk_flags", "pct_below_52wk_high",
    "stop_distance_pct" and "sector" (new only),
@@ -498,11 +506,12 @@ Log a `risk_check` line for every candidate (`"retry": true`,
 when a candidate is rejected), and for each buy an `order` line:
 `{"stage": "order", "symbol", "action": "buy", "retry": true, "mode",
 "type", "dollar_amount", "quote_ask", "quantity", "conviction",
-"entry_mode", "proposal_date", "stop_distance_pct", "sector",
+"entry_mode", "position_action" ("open" or "top_up"), "route" (manual
+adds), "proposal_date", "stop_distance_pct", "sector",
 "sizing_basis", "initial_stop" and "gap_date" (earnings), "placed" or
 "would_execute", "approval_id", "order_id", "order_state", "run"}`. `entry_mode` is the
 candidate's mode for a new position, or the position's existing
-`entry_mode` for a top-up.
+`entry_mode` for a top-up (`manual` for a manual position).
 
 ## Step 9 — Summary line and the closing summary
 

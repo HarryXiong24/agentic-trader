@@ -38,8 +38,9 @@ up, lets stops work on the daily close, and lets winners run.
    sessions, stop just under the gap day's low, held up to 20 trading
    days), the pullback whitelist, or the defensive slot. Plain trend
    entries are off, and held positions get top-ups only as a pullback
-   second tranche.
-3. **Up to `position_sizing.max_concurrent_positions` tactical positions** (8 by default), at most `position_sizing.max_positions_per_sector` (4) in one sector, each sized by conviction (12% / 8% / 5%) but never so large that the loss at its initial stop exceeds `position_sizing.risk_per_trade_pct` (1%) of the account; new positions under $10 are skipped. While SPY is below its 200-day average, new tactical entries and top-ups are halved (`regime_sizing`).
+   second tranche, except manual positions (Step 4), which can be added
+   to whenever they have a buy route.
+3. **Up to `position_sizing.max_concurrent_positions` tactical positions** (8 by default), at most `position_sizing.max_positions_per_sector` (4) in one sector, each sized by conviction (12% / 8% / 5%) but never so large that the loss at its initial stop exceeds `position_sizing.risk_per_trade_pct` (1%) of the account; new positions under $10 are skipped. While SPY is below its 200-day average, new tactical entries and top-ups are halved (`regime_sizing`). **Manual positions** (ones the account owner opened, not the agent) never count toward the slot or sector limits; the agent still manages their sells and may add to them (Step 4).
 4. **Quality pullbacks.** Mag 7 names, TSM, ASML, and SMH may be bought below their
    200-day average once they are well off the high and technically
    stabilizing, in two tranches (Step 4).
@@ -351,6 +352,33 @@ with `stop_distance_pct` = `(fresh price − the position's current stop)
 position still respects the 1% risk cap. If any condition fails, reject
 the top-up with the failing condition. Core positions are never top-up
 candidates.
+
+**Manual positions.** A held position is manual when `log_query.py
+positions` returns `"manual": true` for it: no agent buy opened its
+current holding period (the account owner bought it), and its
+`entry_mode` comes back as `"manual"`. A manual position:
+- **never counts toward the limits:** it uses no slot
+  (`max_concurrent_positions`) and no sector place
+  (`max_positions_per_sector`), and adding to it doesn't either;
+- **is sold by the agent like any position:** stop-loss, take-profit,
+  news exits, conviction trims, pre-earnings trims, and
+  `exit_existing` all apply. It has no entry engine, so no engine exit
+  or time stop. When a step needs an entry conviction and the position
+  has none, use its latest thesis conviction, else `medium`;
+- **may be added to on market conditions:** a `long` thesis for it is
+  a top-up candidate when it has a buy route right now, checked exactly
+  as for a **new** candidate below: a stabilizing pullback (whitelisted
+  names only, with the first-tranche `size_multiplier`), a valid
+  earnings setup, or a valid dip setup, in that order (never the
+  defensive route; SPY and QQQ are never manual adds). It then goes to
+  sizing as a `held` candidate, filling up to its conviction-tier
+  target counting the shares already held, with `stop_distance_pct` =
+  `(fresh price − the position's current stop) / fresh price` so the
+  whole position respects the risk cap, and every Step 7 gate, the
+  regime halving, and the performance guard apply. With no route,
+  reject it with `"position_action": "top_up", "reason": "manual
+  position: no buy route right now: <the failing checks>"`. Log the
+  route as `"route"` on its `risk_check` and `order` lines.
 
 ## Step 5 — Sell-side risk enforcement
 
@@ -775,7 +803,7 @@ which is expected — this pull only matters once `execution.mode` is
 **Compute capacity (using Step 6's fresh re-pulled account state, not
 an estimate):** `open_slots = max_concurrent_positions - (open
 tactical positions per the re-pulled snapshot above; core positions
-never count)`. Only
+and manual positions never count)`. Only
 **new**-group candidates (Step 4's classification) consume a slot;
 fixed for the rest of this cycle unless one gets approved below.
 
@@ -1064,7 +1092,8 @@ re-pulled `get_equity_positions` above × fresh price from
 `get_equity_quotes`). Also use the re-pulled `total_value` and `cash`
 from `get_portfolio` above (`cash` is the starting `cash_remaining`),
 and `concurrent_positions_start` (open tactical positions, as in the
-`open_slots` computation above — core positions never count).
+`open_slots` computation above — core and manual positions never
+count).
 
 **Performance guard.** If `performance_guard.enabled` is true and
 `performance_guard.json` has an `as_of` date no more than
@@ -1082,7 +1111,7 @@ any active guard in the recap.
 
 Rank the candidates, then size them — pipe the candidate list (a JSON
 array) through both scripts in sequence (directly chainable):
-`python3 scripts/rank_candidates.py | python3 scripts/position_sizing.py --total-value <total_value> --cash-start <cash> --concurrent-positions-start <concurrent_positions_start> [--entries-halted] --max-position-pct <position_sizing.max_position_pct_of_account> --max-concurrent-positions <position_sizing.max_concurrent_positions> --min-cash-buffer-pct <position_sizing.min_cash_buffer_pct> --min-top-up-usd <position_sizing.min_top_up_usd> --min-top-up-pct-of-target <position_sizing.min_top_up_pct_of_target> --conviction-pct "<position_sizing.conviction_pct, e.g. high:0.12,medium:0.08,low:0.05>" --min-new-position-usd <position_sizing.min_new_position_usd> --risk-per-trade-pct <position_sizing.risk_per_trade_pct> --max-positions-per-sector <position_sizing.max_positions_per_sector> --sector-counts '<JSON: open tactical positions per merged sector, from the re-pulled positions; core never counts>' [--size-multiplier <from the loss-limit check>]`
+`python3 scripts/rank_candidates.py | python3 scripts/position_sizing.py --total-value <total_value> --cash-start <cash> --concurrent-positions-start <concurrent_positions_start> [--entries-halted] --max-position-pct <position_sizing.max_position_pct_of_account> --max-concurrent-positions <position_sizing.max_concurrent_positions> --min-cash-buffer-pct <position_sizing.min_cash_buffer_pct> --min-top-up-usd <position_sizing.min_top_up_usd> --min-top-up-pct-of-target <position_sizing.min_top_up_pct_of_target> --conviction-pct "<position_sizing.conviction_pct, e.g. high:0.12,medium:0.08,low:0.05>" --min-new-position-usd <position_sizing.min_new_position_usd> --risk-per-trade-pct <position_sizing.risk_per_trade_pct> --max-positions-per-sector <position_sizing.max_positions_per_sector> --sector-counts '<JSON: open tactical positions per merged sector, from the re-pulled positions; core and manual positions never count>' [--size-multiplier <from the loss-limit check>]`
 `rank_candidates.py` sorts by conviction tier first (`high` before
 `medium` before `low`), then `risk_flags` count ascending within a
 tier (a missing `risk_flags` field sorts last, treated as worst
@@ -1177,7 +1206,11 @@ in `trade_log_template.jsonl`):
   rejected the candidate returned it, and on the capacity short-circuit.
 - Buy `order`: `symbol`, `"action": "buy"`, `mode`, `conviction`,
   `entry_mode` (`dip`, `earnings`, `pullback`, `etf`, `defensive`, or
-  `core`; `trend` only on positions opened before v2), `dollar_amount`,
+  `core`; `trend` only on positions opened before v2; `manual` for an
+  add to a manual position, with its `route`), `position_action`
+  (`"open"` for a new position, `"top_up"` for a buy into one already
+  held; `log_query.py` relies on it to tell manual positions apart),
+  `dollar_amount`,
   `initial_stop` and `gap_date` (earnings), `placed` (live) or `would_execute` (dry run),
   `approval_id` and `order_id` when known, `order_state`, `proposal_date`,
   and `"retry": true` on a buy retried by an hourly or closing check.

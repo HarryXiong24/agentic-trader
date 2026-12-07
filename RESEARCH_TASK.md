@@ -425,7 +425,9 @@ beat, so the earnings route fails), keep the thesis and set
 `buy_route` to the route that still holds (`dip` if its setup is
 valid), or to `null`; the Trade run rejects a `null` route as before.
 For a held position, `long` means "keep holding": the Trade run treats
-it only as a possible pullback second tranche, never as a new buy.
+it only as a possible pullback second tranche, or, for a manual position
+(one the account owner opened), as a possible add when it has a buy
+route (`TRADE_TASK.md` Step 4, "Manual positions").
 
 **ETF rubric.** For an ETF (set `"instrument_type": "etf"`; stocks are
 `"stock"`), there is no company-disclosed catalyst, so in addition to
